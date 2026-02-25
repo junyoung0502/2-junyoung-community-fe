@@ -1,3 +1,6 @@
+// pages/write.js
+import { request } from '../core/api.js';
+
 // 1. 요소 가져오기
 const backBtn = document.getElementById('backBtn');
 const titleInput = document.getElementById('title');
@@ -14,13 +17,10 @@ function checkInputState() {
     const titleVal = titleInput.value.trim();
     const contentVal = contentInput.value.trim();
 
-    // 둘 다 내용이 있으면 'active' 클래스 추가
-    if (titleVal.length > 0 && contentVal.length > 0) {
-        submitBtn.classList.add('active'); // #7F6AEE 색상 적용
-        helperText.classList.add('invisible'); // 에러 메시지 숨김
-    } else {
-        submitBtn.classList.remove('active'); // #ACA0EB 색상 복귀
-    }
+    // [개선] classList.toggle을 사용하여 코드를 더 직관적으로 변경 [cite: 2026-02-11]
+    const isValid = titleVal.length > 0 && contentVal.length > 0;
+    submitBtn.classList.toggle('active', isValid); 
+    if (isValid) helperText.classList.add('invisible'); 
 }
 
 // 3. 실제 DB에 게시글을 저장하는 함수 (새로 추가)
@@ -39,34 +39,21 @@ async function createPost() {
     }
 
     try {
-        const response = await fetch('http://127.0.0.1:8000/api/v1/posts', {
+        // [신규 추가] request 모듈을 사용하여 게시글 등록 [cite: 2026-02-11]
+        await request('/posts', {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json'
-            },
             body: JSON.stringify({
-                title: titleVal,    // 백엔드 PostCreateRequest의 title 필드
-                content: contentVal,  // 백엔드 PostCreateRequest의 content 필드
-                image: uploadedImagePath          // image는 필수가 아니므로 null 전송
-            }),
-            credentials: 'include' 
+                title: titleVal,
+                content: contentVal,
+                image: uploadedImagePath // [주의] 백엔드 필드명이 image인지 image_url인지 확인 필요
+            })
         });
 
-        const result = await response.json();
-
-        if (response.ok) {
-            alert("게시글이 성공적으로 등록되었습니다.");
-            location.href = "board.html";
-        } else {
-            // [에러 디버깅 핵심] 400 에러 시 서버가 보낸 메시지를 상세히 출력
-            console.error("서버 거절 상세 원인:", result);
-            
-            // 만약 서버에서 pydantic 에러를 그대로 보내준다면 구체적인 이유가 result.data 등에 있을 수 있음
-            alert(`등록 실패: ${result.message}\n(제목 2자, 내용 5자 이상인지 확인하세요)`);
-        }
-    } catch (err) {
-        console.error("네트워크 오류:", err);
-        alert("서버와 통신할 수 없습니다.");
+        alert("게시글이 성공적으로 등록되었습니다.");
+        location.href = "board.html";
+    } catch (error) {
+        // [개선] api.js에서 정의한 에러 메시지를 그대로 활용합니다.
+        alert(`등록 실패: ${error.message}`);
     }
 }
 
@@ -87,18 +74,17 @@ postImageInput.addEventListener('change', async function(e) {
         formData.append('image', file);
 
         try {
-            const response = await fetch('http://127.0.0.1:8000/api/v1/posts/upload', {
+            // [신규 추가] request 모듈을 통한 이미지 업로드 [cite: 2026-02-11]
+            const result = await request('/posts/upload', {
                 method: 'POST',
-                body: formData,
-                credentials: 'include'
+                body: formData
             });
-            const result = await response.json();
-            if (response.ok) {
-                uploadedImagePath = result.data.imagePath; 
-                fileNameDisplay.textContent = file.name;
-            }
-        } catch (err) {
-            console.error("이미지 업로드 실패:", err);
+            
+            uploadedImagePath = result.data.imagePath; 
+            console.log("이미지 업로드 성공:", uploadedImagePath);
+        } catch (error) {
+            console.error("이미지 업로드 실패:", error.message);
+            alert("이미지 업로드 중 오류가 발생했습니다.");
         }
     }
 });

@@ -1,6 +1,9 @@
 /**
  * 헤더 공통 로직: 프로필 이미지 설정 및 드롭다운 제어
  */
+
+import { request } from '../core/api.js';
+
 document.addEventListener('DOMContentLoaded', () => {
     const profileIcon = document.getElementById('profileIcon');
     const userDropdown = document.getElementById('userDropdown');
@@ -45,19 +48,14 @@ document.addEventListener('DOMContentLoaded', () => {
             e.preventDefault();
 
             try {
-                // 서버 세션 삭제 요청
-                const response = await fetch('http://127.0.0.1:8000/api/v1/auth/logout', {
-                    method: 'POST',
-                    credentials: 'include' // 세션 쿠키 포함
-                });
-
-                if (response.ok) {
-                    alert("로그아웃 되었습니다.");
-                }
+                // [신규 추가] 공통 request 모듈 사용: 주소와 세션 설정이 자동으로 처리됩니다.
+                await request('/auth/logout', { method: 'POST' });
+                alert("로그아웃 되었습니다.");
             } catch (error) {
-                console.error("로그아웃 통신 오류:", error);
+                // [개선] 서버에서 내려주는 구체적인 에러 메시지를 활용할 수 있습니다.
+                console.error("로그아웃 처리 중 오류:", error.message);
             } finally {
-                // 서버 성공 여부와 관계없이 클라이언트 데이터는 반드시 삭제 (보안)
+                // 서버 성공 여부와 관계없이 클라이언트 데이터는 반드시 삭제 (보안 및 상태 초기화)
                 localStorage.clear();
                 location.href = "login.html";
             }

@@ -1,4 +1,6 @@
 // public/js/board.js
+import { request } from '../core/api.js';
+import { formatNumber, formatDate } from '../core/utils.js';
 
 // 1. 상태 관리 변수 추가
 let lastPostId = null;   // 다음 데이터를 가져올 기준점 (커서)
@@ -9,10 +11,10 @@ const PAGE_SIZE = 10;    // 한 번에 가져올 개수
 const postList = document.getElementById('postList');
 const observerElement = document.getElementById('scrollObserver');
 
-function formatNumber(num) {
-    if (num >= 1000) return Math.floor(num / 1000) + 'k';
-    return num;
-}
+// function formatNumber(num) {
+//     if (num >= 1000) return Math.floor(num / 1000) + 'k';
+//     return num;
+// }
 
 // 2. 서버에서 게시글 데이터를 가져오고 화면에 그리는 통합 함수
 async function loadAndRenderPosts() {
@@ -23,47 +25,44 @@ async function loadAndRenderPosts() {
     try {
         // [기존] 'http://127.0.0.1:8000/api/v1/posts' 단일 요청에서
         // [수정] lastPostId를 포함한 페이징 쿼리 요청으로 변경
-        let url = `http://127.0.0.1:8000/api/v1/posts?size=${PAGE_SIZE}`;
-        if (lastPostId) url += `&lastPostId=${lastPostId}`;
+        let path = `/posts?size=${PAGE_SIZE}`;
+        if (lastPostId) path += `&lastPostId=${lastPostId}`;
 
-        const response = await fetch(url, {
-            method: 'GET',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'include' 
+        const result = await request(path);
+        const { posts, nextCursor } = result.data;
+        // const response = await fetch(url, {
+        //     method: 'GET',
+        //     headers: { 'Content-Type': 'application/json' },
+        //     credentials: 'include' 
+        // });
+
+        // const result = await response.json();
+
+        // 첫 페이지 로드(lastPostId가 null)일 때만 목록을 비웁니다.
+        if (!lastPostId) {
+            postList.innerHTML = "";
+            if (!posts || posts.length === 0) {
+                postList.innerHTML = "<p style='text-align:center; padding:20px;'>게시글이 없습니다.</p>";
+                hasNext = false;
+                return;
+            }
+        }
+
+        // [기존] renderPostList()를 호출해 매번 새로 그렸으나
+        // [수정] 기존 목록을 유지하며 appendChild로 새 데이터를 뒤에 붙입니다.
+        posts.forEach(post => {
+            const postEl = createPostElement(post);
+            postList.appendChild(postEl);
         });
 
-        const result = await response.json();
-
-        if (response.ok) {
-            // [기존] const posts = result.data.posts 만 사용했으나 
-            // [수정] 다음 페이지 기준점인 nextCursor도 함께 받아옵니다.
-            const { posts, nextCursor } = result.data;
-
-            // 첫 페이지 로드(lastPostId가 null)일 때만 목록을 비웁니다.
-            if (!lastPostId) {
-                postList.innerHTML = "";
-                if (!posts || posts.length === 0) {
-                    postList.innerHTML = "<p style='text-align:center; padding:20px;'>게시글이 없습니다.</p>";
-                    hasNext = false;
-                    return;
-                }
-            }
-
-            // [기존] renderPostList()를 호출해 매번 새로 그렸으나
-            // [수정] 기존 목록을 유지하며 appendChild로 새 데이터를 뒤에 붙입니다.
-            posts.forEach(post => {
-                const postEl = createPostElement(post);
-                postList.appendChild(postEl);
-            });
-
-            // [추가] 다음 조회를 위해 마지막 게시글 ID를 업데이트합니다.
-            lastPostId = nextCursor; 
-            
-            // 더 이상 데이터가 없으면(nextCursor가 null) 감시를 중단합니다.
-            if (!nextCursor) hasNext = false;
-        }
+        // [추가] 다음 조회를 위해 마지막 게시글 ID를 업데이트합니다.
+        lastPostId = nextCursor; 
+        
+        // 더 이상 데이터가 없으면(nextCursor가 null) 감시를 중단합니다.
+        if (!nextCursor) hasNext = false;
+        
     } catch (error) {
-        console.error("서버 통신 오류:", error);
+        console.error("게시판 로드 실패:", error.message);
     } finally {
         isFetching = false;
     }
@@ -77,20 +76,20 @@ const observer = new IntersectionObserver((entries) => {
     }
 }, { threshold: 0.1 });
 
-// 3. 게시물 리스트를 순회하며 화면에 추가하는 함수
-function renderPostList(posts) {
-    postList.innerHTML = ""; // 기존 목록 비우기
+// // 3. 게시물 리스트를 순회하며 화면에 추가하는 함수
+// function renderPostList(posts) {
+//     postList.innerHTML = ""; // 기존 목록 비우기
 
-    if (!posts || posts.length === 0) {
-        postList.innerHTML = "<p style='text-align:center; padding:20px;'>게시글이 없습니다.</p>";
-        return;
-    }
+//     if (!posts || posts.length === 0) {
+//         postList.innerHTML = "<p style='text-align:center; padding:20px;'>게시글이 없습니다.</p>";
+//         return;
+//     }
 
-    posts.forEach(post => {
-        const postEl = createPostElement(post);
-        postList.appendChild(postEl);
-    });
-}
+//     posts.forEach(post => {
+//         const postEl = createPostElement(post);
+//         postList.appendChild(postEl);
+//     });
+// }
 
 // 4. 개별 게시물 카드를 만드는 함수
 function createPostElement(post) {
@@ -98,9 +97,7 @@ function createPostElement(post) {
     card.className = 'post-card';
     
     // 클릭 시 상세 페이지 이동 (글 ID를 쿼리 스트링으로 전달)
-    card.onclick = () => {
-        location.href = `post_detail.html?id=${post.postId}`;
-    };
+    card.onclick = () => location.href = `post_detail.html?id=${post.postId}`;
 
     // 제목 길이에 따른 말줄임 처리 (JS 혹은 CSS로 처리 가능)
     let displayTitle = post.title;
@@ -108,7 +105,7 @@ function createPostElement(post) {
         displayTitle = displayTitle.substring(0, 26) + "...";
     }
     const authorImgUrl = post.author.profileImage;
-    const formattedDate = post.createdAt.replace('T', ' ').split('.')[0];
+    const formattedDate = formatDate(post.createdAt);
     // 서버 데이터 키값(likes, comments, views 등)이 백엔드 모델과 일치하는지 확인 필수
     card.innerHTML = `
         <h3 class="card-title">${displayTitle}</h3>
@@ -122,10 +119,7 @@ function createPostElement(post) {
         </div>
         <div class="card-author">
             <div class="author-img" 
-                 style="background-image: url('${authorImgUrl}'); 
-                        background-size: cover; 
-                        background-position: center;
-                        border-radius: 50%;">
+                 style="background-image: url('${authorImgUrl}');">
             </div>
             <span class="author-name">${post.author.nickname}</span>
         </div>

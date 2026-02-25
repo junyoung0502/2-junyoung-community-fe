@@ -1,32 +1,29 @@
+// pages/signup.js
+import { request } from '../core/api.js';
+import { VALIDATION_PATTERNS } from '../core/utils.js'; // 공통 정규표현식 활용
+
 // 1. 요소 가져오기
 const profileInput = document.getElementById('profileImg');
 const profilePreview = document.querySelector('.preview-circle img');
 const profileHelper = document.querySelector('.profile-section .helper-text');
-
 const previewContainer = document.querySelector('.preview-circle'); 
 
 const emailInput = document.getElementById('email');
 const emailHelper = document.querySelector('#email + .helper-text');
-
 const pwInput = document.getElementById('password');
 const pwHelper = document.querySelector('#password + .helper-text');
-
 const pwCheckInput = document.getElementById('passwordConfirm');
 const pwCheckHelper = document.querySelector('#passwordConfirm + .helper-text');
-
 const nicknameInput = document.getElementById('nickname');
 const nicknameHelper = document.querySelector('#nickname + .helper-text');
-
 const signupBtn = document.querySelector('.signup-btn');
 
-// 2. 유효성 검사 정규식
-const emailPattern = /^[A-Za-z0-9_\.\-]+@[A-Za-z0-9\-]+\.[A-Za-z0-9\-]+/;
-const pwPattern = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,20}$/;
+let uploadedProfilePath = ""; // [추가] 서버에서 받은 이미지 경로를 저장할 변수
 
 // ============================================================
 //  A. 프로필 사진 기능 (Change 이벤트)
 // ============================================================
-profileInput.addEventListener('change', function(e) {
+profileInput.addEventListener('change', async function(e) {
     const file = e.target.files[0];
 
     if (file) {
@@ -43,6 +40,27 @@ profileInput.addEventListener('change', function(e) {
         
         // 헬퍼 텍스트 숨기기
         if(profileHelper) profileHelper.classList.add('invisible');
+
+        // 2. [핵심 추가] 서버로 실제 이미지 파일 업로드 [cite: 2026-02-11]
+        const formData = new FormData();
+        formData.append('file', file); // 백엔드 필드명(file)에 맞춰 전송
+
+        try {
+            // 공통 request 모듈을 사용하여 업로드 요청
+            const result = await request('/users/upload-profile', {
+                method: 'POST',
+                body: formData
+            });
+
+            // 서버가 돌려준 실제 이미지 경로를 변수에 저장 [cite: 2026-02-11]
+            uploadedProfilePath = result.data.profileImageUrl; 
+            console.log("이미지 업로드 성공:", uploadedProfilePath);
+        } catch (err) {
+            console.error("이미지 업로드 실패:", err.message);
+            alert("이미지 업로드 중 오류가 발생했습니다.");
+            // 실패 시 초기화
+            uploadedProfilePath = "";
+        }
         
     } else {
         // 2. 파일 선택 취소했을 때 (삭제)
@@ -62,30 +80,37 @@ profileInput.addEventListener('change', function(e) {
 // ============================================================
 //  B. 헬퍼 텍스트 표시 로직 (Focus Out)
 // ============================================================
-
-async function checkDuplicateOnServer(type, value) {
-    if (!value) return false;
+async function checkDuplicate(type, value) {
     try {
-        const response = await fetch(`http://127.0.0.1:8000/api/v1/auth/check-duplicate?type=${type}&value=${value}`);
-        const data = await response.json();
-        return data.is_duplicate; // true면 중복, false면 사용 가능
+        const result = await request(`/auth/check-duplicate?type=${type}&value=${value}`);
+        return result.data.is_duplicate; // true면 중복
     } catch (error) {
-        console.error("중복 체크 중 오류:", error);
         return false;
     }
 }
+// async function checkDuplicateOnServer(type, value) {
+//     if (!value) return false;
+//     try {
+//         const response = await fetch(`http://127.0.0.1:8000/api/v1/auth/check-duplicate?type=${type}&value=${value}`);
+//         const data = await response.json();
+//         return data.is_duplicate; // true면 중복, false면 사용 가능
+//     } catch (error) {
+//         console.error("중복 체크 중 오류:", error);
+//         return false;
+//     }
+// }
 
 async function validateEmail() {
     const val = emailInput.value.trim();
     if (val === "") {
         emailHelper.textContent = "*이메일을 입력해주세요.";
         emailHelper.classList.remove('invisible');
-    } else if (!emailPattern.test(val)) {
+    } else if (!VALIDATION_PATTERNS.email.test(val)) {
         emailHelper.textContent = "*올바른 이메일 주소 형식을 입력해주세요. (예: example@example.com)";
         emailHelper.classList.remove('invisible');
     } else {
         // [수정] 서버 DB에서 중복 확인
-        const isDuplicate = await checkDuplicateOnServer('email', val);
+        const isDuplicate = await checkDuplicate('email', val);
         if (isDuplicate) {
             emailHelper.textContent = "*중복된 이메일 입니다.";
             emailHelper.classList.remove('invisible');
@@ -103,7 +128,7 @@ function validatePw() {
     if (val === "") {
         pwHelper.textContent = "*비밀번호를 입력해주세요.";
         pwHelper.classList.remove('invisible');
-    } else if (!pwPattern.test(val)) {
+    } else if (!VALIDATION_PATTERNS.password.test(val)) {
         pwHelper.textContent = "*비밀번호는 8자 이상, 20자 이하이며, 대문자, 소문자, 숫자, 특수문자를 각각 최소 1개 포함해야 합니다.";
         pwHelper.classList.remove('invisible');
     } else if (checkVal !== "" && val !== checkVal) {
@@ -122,6 +147,7 @@ function validatePw() {
             pwCheckHelper.classList.add('invisible');
         }
     }
+    checkButtonState();
 }
 
 function validatePwCheck() {
@@ -129,13 +155,13 @@ function validatePwCheck() {
     const originPw = pwInput.value.trim();
     
     if (val === "") {
-        pwCheckHelper.textContent = "*비밀번호를 한번더 입력해주세요.";
+        pwCheckHelper.textContent = "*비밀번호를 한번 더 입력해주세요.";
         pwCheckHelper.classList.remove('invisible');
     } else if (val !== originPw) {
         pwCheckHelper.textContent = "*비밀번호가 다릅니다.";
         pwCheckHelper.classList.remove('invisible');
 
-        if (pwPattern.test(originPw)) {
+        if (VALIDATION_PATTERNS.password.test(originPw)) {
             pwHelper.textContent = "*비밀번호가 다릅니다.";
             pwHelper.classList.remove('invisible');
         }
@@ -144,7 +170,7 @@ function validatePwCheck() {
         pwCheckHelper.classList.add('invisible');
         
         // 일치하니까 위쪽 에러도 지워줌 (단, 위쪽이 패턴을 만족하는 상태일 때만)
-        if (pwPattern.test(originPw)) {
+        if (VALIDATION_PATTERNS.password.test(originPw)) {
             pwHelper.classList.add('invisible');
         }
     }
@@ -164,7 +190,7 @@ async function validateNickname() {
         nicknameHelper.classList.remove('invisible');
     } else {
         // [수정] 서버 DB에서 중복 확인
-        const isDuplicate = await checkDuplicateOnServer('nickname', val);
+        const isDuplicate = await checkDuplicate('nickname', val);
         if (isDuplicate) {
             nicknameHelper.textContent = "*중복된 닉네임 입니다.";
             nicknameHelper.classList.remove('invisible');
@@ -185,11 +211,11 @@ nicknameInput.addEventListener('focusout', validateNickname);
 // ============================================================
 function checkButtonState() {
     // 1. 이메일: 정규식 통과 AND 중복 체크 통과(헬퍼 텍스트가 invisible 상태)
-    const isEmail = emailPattern.test(emailInput.value.trim()) && 
+    const isEmail = VALIDATION_PATTERNS.email.test(emailInput.value.trim()) && 
                     emailHelper.classList.contains('invisible');
 
     // 2. 비밀번호: 형식 통과
-    const isPw = pwPattern.test(pwInput.value.trim());
+    const isPw = VALIDATION_PATTERNS.password.test(pwInput.value.trim());
     
     // // 3. 비밀번호 확인: 일치 AND 빈값 아님
     // const isPwCheck = (pwCheckInput.value.trim() === pwInput.value.trim()) && (pwCheckInput.value.trim() !== "");
@@ -209,14 +235,18 @@ function checkButtonState() {
     // 5. 프로필 사진: 파일 있음
     const isProfile = profileInput.files.length > 0;
 
+    const allValid = isEmail && isPw && isPwCheck && isNickname && isProfile;
+
     // 모두 통과해야 버튼 활성화
-    if (isEmail && isPw && isPwCheck && isNickname && isProfile) {
-        signupBtn.classList.add('active');
-        signupBtn.disabled = false;
-    } else {
-        signupBtn.classList.remove('active');
-        signupBtn.disabled = true;
-    }
+    signupBtn.classList.toggle('active', allValid);
+    signupBtn.disabled = !allValid;
+    // if (isEmail && isPw && isPwCheck && isNickname && isProfile) {
+    //     signupBtn.classList.add('active');
+    //     signupBtn.disabled = false;
+    // } else {
+    //     signupBtn.classList.remove('active');
+    //     signupBtn.disabled = true;
+    // }
 }
 
 emailInput.addEventListener('input', checkButtonState);
@@ -224,46 +254,73 @@ pwInput.addEventListener('input', checkButtonState);
 pwCheckInput.addEventListener('input', checkButtonState);
 nicknameInput.addEventListener('input', checkButtonState);
 
+[emailInput, pwInput, pwCheckInput, nicknameInput].forEach(el => {
+    el.addEventListener('input', checkButtonState);
+});
 // ============================================================
 //  D. 회원가입 버튼 클릭
 // ============================================================
-signupBtn.addEventListener('click', async function() {
-    // 1. 전송할 데이터 수집
-    const email = emailInput.value.trim();
-    const password = pwInput.value.trim();
-    const nickname = nicknameInput.value.trim();
-    
-    // 프로필 이미지는 현재 파일 형식이므로, 
-    // 여기서는 간단하게 파일명이나 임시 경로를 보냅니다.
-    // (실제 파일 업로드는 Multipart/form-data 처리가 필요하지만, 
-    // 우선 DB 저장이 목적인 경우 아래처럼 보냅니다.)
-    const signupData = {
-        email: email,
-        password: password,
-        nickname: nickname,
-        profileImage: "/public/images/default-profile.png" // 우선 기본값 전송
-    };
+signupBtn.addEventListener('click', async () => {
+    /* [기존 fetch 코드 삭제 사유] 
+       Content-Type 설정 및 에러 핸들링을 매번 수동으로 하는 것은 에러 발생 확률을 높입니다. [cite: 2026-02-11]
+    const response = await fetch('http://.../auth/signup', { ... });
+    */
 
     try {
-        // 2. 서버의 회원가입 API 호출
-        const response = await fetch('http://127.0.0.1:8000/api/v1/auth/signup', {
+        // [신규] request 모듈을 통한 데이터 전송 [cite: 2026-02-11]
+        await request('/auth/signup', {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify(signupData)
+            body: JSON.stringify({
+                email: emailInput.value.trim(),
+                password: pwInput.value.trim(),
+                nickname: nicknameInput.value.trim(),
+                profileImage: uploadedProfilePath || "/public/images/default-profile.png"
+            })
         });
 
-        const result = await response.json();
-
-        if (response.ok) {
-            alert("회원가입이 완료되었습니다! 로그인 페이지로 이동합니다.");
-            location.href = "login.html";
-        } else {
-            alert("회원가입 실패: " + (result.detail || "알 수 없는 오류"));
-        }
+        alert("회원가입이 완료되었습니다! 로그인 페이지로 이동합니다.");
+        location.href = "login.html";
     } catch (error) {
-        console.error("통신 오류:", error);
-        alert("서버와 통신할 수 없습니다.");
+        alert(`회원가입 실패: ${error.message}`);
     }
 });
+// signupBtn.addEventListener('click', async function() {
+//     // 1. 전송할 데이터 수집
+//     const email = emailInput.value.trim();
+//     const password = pwInput.value.trim();
+//     const nickname = nicknameInput.value.trim();
+    
+//     // 프로필 이미지는 현재 파일 형식이므로, 
+//     // 여기서는 간단하게 파일명이나 임시 경로를 보냅니다.
+//     // (실제 파일 업로드는 Multipart/form-data 처리가 필요하지만, 
+//     // 우선 DB 저장이 목적인 경우 아래처럼 보냅니다.)
+//     const signupData = {
+//         email: email,
+//         password: password,
+//         nickname: nickname,
+//         profileImage: "/public/images/default-profile.png" // 우선 기본값 전송
+//     };
+
+//     try {
+//         // 2. 서버의 회원가입 API 호출
+//         const response = await fetch('http://127.0.0.1:8000/api/v1/auth/signup', {
+//             method: 'POST',
+//             headers: {
+//                 'Content-Type': 'application/json'
+//             },
+//             body: JSON.stringify(signupData)
+//         });
+
+//         const result = await response.json();
+
+//         if (response.ok) {
+//             alert("회원가입이 완료되었습니다! 로그인 페이지로 이동합니다.");
+//             location.href = "login.html";
+//         } else {
+//             alert("회원가입 실패: " + (result.detail || "알 수 없는 오류"));
+//         }
+//     } catch (error) {
+//         console.error("통신 오류:", error);
+//         alert("서버와 통신할 수 없습니다.");
+//     }
+// });
