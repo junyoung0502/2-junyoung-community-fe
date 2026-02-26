@@ -3,6 +3,7 @@
  */
 
 import { request } from '../core/api.js';
+import { IMAGE_BASE_URL } from '../core/config.js';
 
 document.addEventListener('DOMContentLoaded', () => {
     const profileIcon = document.getElementById('profileIcon');
@@ -16,13 +17,23 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const currentUser = JSON.parse(storedUser);
             // 전체 URL이 저장되어 있으므로 그대로 사용
-            const imageUrl = currentUser.profileImage;
+            const relativePath = currentUser.profileImage || currentUser.profile_image;
+	    if (relativePath) {
+	        let fullImageUrl;
+	    
+	    // [수정 핵심] 주소가 http로 시작하면 그대로 쓰고, 아니면 BASE_URL을 붙임
+	        if (relativePath.startsWith('http')) {
+	            fullImageUrl = relativePath;
+	        } else {
+	            const cleanPath = relativePath.startsWith('/') ? relativePath : `/${relativePath}`;
+	            fullImageUrl = `${IMAGE_BASE_URL}${cleanPath}`;
+	        }
 
-            if (imageUrl) {
-                headerProfileIcon.style.backgroundImage = `url('${imageUrl}')`;
-                headerProfileIcon.style.backgroundSize = 'cover';
-                headerProfileIcon.style.backgroundPosition = 'center';
-                headerProfileIcon.style.display = 'block'; // 요소가 숨겨져 있지 않도록 강제
+	        console.log("최종 이미지 주소 확인:", fullImageUrl);
+	        headerProfileIcon.style.backgroundImage = `url('${fullImageUrl}')`;
+	        headerProfileIcon.style.backgroundSize = 'cover';
+    	        headerProfileIcon.style.backgroundPosition = 'center';
+	        headerProfileIcon.style.display = 'block';
             }
         } catch (e) {
             console.error("데이터 파싱 에러:", e);
@@ -57,7 +68,7 @@ document.addEventListener('DOMContentLoaded', () => {
             } finally {
                 // 서버 성공 여부와 관계없이 클라이언트 데이터는 반드시 삭제 (보안 및 상태 초기화)
                 localStorage.clear();
-                location.href = "login.html";
+                location.href = "/views/login.html";
             }
         });
     }

@@ -85,7 +85,7 @@ async function attemptLogin() {
 
         if (error.message == 'ALREADY_LOGIN') {
             alert("이미 로그인된 상태입니다. 게시판으로 이동합니다.");
-            location.href = "board.html";
+            location.href = "/views/board.html";
         } else {
             helperText.textContent = `* ${error.message || "아이디 또는 비밀번호를 확인해주세요"}`;
         }
